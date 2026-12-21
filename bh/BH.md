@@ -38,9 +38,9 @@ Keep it this small. Every change is marked with a `bh` comment.
 
 | File | Change |
 |---|---|
-| `src/db/models/send.rs` | `SendType::Item = 2`; `BH_ITEM_EMAILS_KEY`; `to_json` returns `data` for Item Sends, `emails`, and `authType` Email when emails are stored; `to_json_access` returns `data` and never the emails. |
+| `src/db/models/send.rs` | `SendType::Item = 2`; `BH_ITEM_EMAILS_KEY`; `to_json` returns `data` for Item Sends, the label `emails`, and `authType` Email when a label is stored; `to_json_access` returns `data` and never the label. |
 | `src/db/models/mod.rs` | Re-exports `BH_ITEM_EMAILS_KEY`. |
-| `src/api/core/sends.rs` | `SendData.data`; `bh_item_send_data` (needs `metadata`, stores the emails label); Item branch in `create_send` and `update_send_from_data`; `emails` refused only for non-Item Sends; `post_access` counts Item opens (one-time links close); `bh_tests`. |
+| `src/api/core/sends.rs` | `SendData.data`; `bh_item_send_data` (needs `metadata`, stores the emails label); Item branch in `create_send` and `update_send_from_data`, which store `auth_type` None and leave the `emails` column empty (since upstream 1.38.0 that column turns on email OTP); the mail-enabled check for `emails` skips Item Sends; `post_access` counts Item opens (one-time links close); `bh_tests`. |
 | `src/api/core/mod.rs` | `/api/config` serves `pm-34203-temporary-item-sharing` and `pm-30110-sdk-sends-api` as `true`. |
 | `src/config.rs` | Both flags are in `SUPPORTED_FEATURE_FLAGS`. |
 | `.github/workflows/*` | Upstream's workflows are deleted: this repository has none of their secrets, and they must not run here. Only `bh-*.yml` stays. |
@@ -48,14 +48,16 @@ Keep it this small. Every change is marked with a `bh` comment.
 
 `git diff "$(cat bh/UPSTREAM)" bh -- src` shows exactly this.
 
-The emails are stored inside the Send's existing `data` JSON (key `bhEmails`), so there is **no
-database migration**: the database stays readable by upstream Vaultwarden. Going back to an upstream
+The emails are stored inside the Send's existing `data` JSON (key `bhEmails`), never in the `emails`
+column that upstream 1.38.0 uses for email verification, so there is **no
+database migration** of our own: the database stays readable by upstream Vaultwarden. Going back to an upstream
 image only makes existing Item Sends unusable until they expire.
 
 ### The wire format we follow
 
 From Bitwarden's server (`src/Api/Tools/Models/`) and SDK (`bitwarden-api-api` models), as of
-November 2026:
+November 2026 (rechecked 2026-12-21: unchanged; `pm-30110-sdk-sends-api` no longer exists in the
+clients, `browser-v2026.11.2`, so the SDK Send code is now always on and serving the flag is harmless):
 
 - Request (`POST /api/sends`, `PUT /api/sends/{id}`): `type: 2`, `authType: 0`, `emails: "a@x,b@y"`,
   `data: { encryptionVersion: 1, data: "<EncString>", metadata: { itemId, folderName,
